@@ -30,6 +30,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let files = [
         format!("{proto_prefix}/media/media.proto"),
         format!("{proto_prefix}/shared/media/media.proto"),
+        // Identity: org membership for reads by org members (Life OS M7.5).
+        format!("{proto_prefix}/identity/identity.proto"),
+        format!("{proto_prefix}/shared/user/user.proto"),
+        format!("{proto_prefix}/shared/organization/organization.proto"),
         format!("{libs_prefix}/protobuf/common/base.proto"),
     ];
     let file_refs: Vec<&str> = files.iter().map(String::as_str).collect();

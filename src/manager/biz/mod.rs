@@ -5,6 +5,7 @@ use chrono::{Datelike, Utc};
 use tonic::Status;
 use uuid::Uuid;
 
+use crate::manager::client::OrgMembers;
 use crate::manager::repository::{
     CreateFileParams, CreateUploadParams, MediaFileRow, MediaRepository,
 };
@@ -126,6 +127,15 @@ pub struct MediaBiz {
     storage: MediaStorage,
     /// Internal storage client pointing directly at Garage (bypasses CDN/tunnel).
     internal_storage: MediaStorage,
+    /// Who belongs to which org: files of an org are readable by its members.
+    orgs: OrgMembers,
+}
+
+/// Reading a file: its uploader, or a member of the org it was uploaded to (ADR-0001: an org is
+/// a shared workspace, so a receipt attached by one member opens for the others). Deleting stays
+/// with the uploader.
+pub fn read_allowed(created_by: &str, user_id: &str, org_member: bool) -> bool {
+    created_by == user_id || org_member
 }
 
 impl MediaBiz {
@@ -164,7 +174,28 @@ impl MediaBiz {
             config,
             storage,
             internal_storage,
+            orgs: OrgMembers::disabled(),
         })
+    }
+
+    /// Lets org members read the org's files (see [`read_allowed`]).
+    pub fn with_org_members(mut self, orgs: OrgMembers) -> Self {
+        self.orgs = orgs;
+        self
+    }
+
+    async fn check_read(&self, row: &MediaFileRow, user_id: &str) -> Result<(), Status> {
+        let member = match row.org_id.as_deref() {
+            Some(org) if !org.is_empty() && row.created_by != user_id => {
+                self.orgs.is_member(user_id, org).await?
+            }
+            _ => false,
+        };
+        if read_allowed(&row.created_by, user_id, member) {
+            Ok(())
+        } else {
+            Err(Status::permission_denied("file does not belong to caller"))
+        }
     }
 
     pub fn verify_token_subject(&self, token: &str) -> Result<String, Status> {
@@ -305,9 +336,7 @@ impl MediaBiz {
             .map_err(Self::map_internal_error)?
             .ok_or_else(|| Status::not_found("file not found"))?;
 
-        if row.created_by != user_id {
-            return Err(Status::permission_denied("file does not belong to caller"));
-        }
+        self.check_read(&row, user_id).await?;
 
         Ok(map_file_row(row, &self.config.s3_public_base_url))
     }
@@ -366,9 +395,7 @@ impl MediaBiz {
             .map_err(Self::map_internal_error)?
             .ok_or_else(|| Status::not_found("file not found"))?;
 
-        if row.created_by != user_id {
-            return Err(Status::permission_denied("file does not belong to caller"));
-        }
+        self.check_read(&row, user_id).await?;
 
         let now = Utc::now().timestamp();
         let signed = self
@@ -477,5 +504,17 @@ fn map_file_row(row: MediaFileRow, public_base_url: &str) -> FileOutput {
         org_id: row.org_id.unwrap_or_default(),
         created_at: row.created_at.timestamp(),
         public_url,
+    }
+}
+
+#[cfg(test)]
+mod read_tests {
+    use super::read_allowed;
+
+    #[test]
+    fn uploader_or_org_member_reads() {
+        assert!(read_allowed("u1", "u1", false));
+        assert!(read_allowed("u1", "u2", true));
+        assert!(!read_allowed("u1", "u2", false));
     }
 }
