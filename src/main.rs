@@ -8,7 +8,7 @@ use tower_http::trace::TraceLayer;
 use media::handler::rest;
 use media::handler::MediaHandler;
 use media::manager::biz::MediaBiz;
-use media::manager::client::OrgMembers;
+use media::manager::client::{BudgetAccess, OrgMembers};
 use media::manager::repository::MediaRepository;
 use media::pb::service::media::media_service_server::MediaServiceServer;
 
@@ -51,6 +51,15 @@ async fn main() -> anyhow::Result<()> {
                 _ => {
                     tracing::warn!("IDENTITY_GRPC_URL not set: only uploaders can read files");
                     OrgMembers::disabled()
+                }
+            })
+            .with_budget_access(match std::env::var("BUDGET_GRPC_URL") {
+                Ok(url) if !url.trim().is_empty() => BudgetAccess::connect_lazy(url.trim())?,
+                _ => {
+                    tracing::warn!(
+                        "BUDGET_GRPC_URL not set: files attached to a budget open for their uploader only"
+                    );
+                    BudgetAccess::disabled()
                 }
             }),
     );

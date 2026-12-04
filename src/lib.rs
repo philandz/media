@@ -11,6 +11,9 @@ pub mod pb {
         pub mod identity {
             tonic::include_proto!("service.identity");
         }
+        pub mod budget {
+            tonic::include_proto!("service.budget");
+        }
     }
     pub mod shared {
         pub mod media {

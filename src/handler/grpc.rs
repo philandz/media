@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use tonic::{Request, Response, Status};
 
-use crate::manager::biz::MediaBiz;
+use crate::manager::biz::{MediaBiz, Parent};
 use crate::pb::service::media::media_service_server::MediaService;
 use crate::pb::service::media::{
     CompleteUploadRequest, CompleteUploadResponse, DeleteFileRequest, DeleteFileResponse,
@@ -48,6 +48,7 @@ impl MediaService for MediaHandler {
         } else {
             Some(req.org_id)
         };
+        let parent = Parent::parse(&req.parent_type, &req.parent_id, org_id.as_deref())?;
 
         let output = self
             .biz
@@ -57,6 +58,7 @@ impl MediaService for MediaHandler {
                 req.content_type,
                 req.size as u64,
                 org_id,
+                parent,
             )
             .await?;
 

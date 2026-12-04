@@ -24,6 +24,8 @@ pub struct MediaFileRow {
     pub status: String,
     pub created_by: String,
     pub org_id: Option<String>,
+    pub parent_type: Option<String>,
+    pub parent_id: Option<String>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -40,6 +42,8 @@ pub struct MediaUploadRow {
     pub status: String,
     pub created_by: String,
     pub org_id: Option<String>,
+    pub parent_type: Option<String>,
+    pub parent_id: Option<String>,
     pub expires_at: DateTime<Utc>,
     pub completed_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
@@ -61,6 +65,8 @@ pub struct CreateUploadParams<'a> {
     pub status: &'a str,
     pub created_by: &'a str,
     pub org_id: Option<&'a str>,
+    pub parent_type: Option<&'a str>,
+    pub parent_id: Option<&'a str>,
     pub expires_at: DateTime<Utc>,
 }
 
@@ -75,6 +81,8 @@ pub struct CreateFileParams<'a> {
     pub status: &'a str,
     pub created_by: &'a str,
     pub org_id: Option<&'a str>,
+    pub parent_type: Option<&'a str>,
+    pub parent_id: Option<&'a str>,
 }
 
 // ---------------------------------------------------------------------------
@@ -113,8 +121,8 @@ impl MediaRepository {
             r#"
             INSERT INTO media_uploads
                 (id, file_id, bucket, object_key, original_name, content_type,
-                 declared_size, status, created_by, org_id, expires_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 declared_size, status, created_by, org_id, parent_type, parent_id, expires_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             "#,
         )
         .bind(params.id)
@@ -127,6 +135,8 @@ impl MediaRepository {
         .bind(params.status)
         .bind(params.created_by)
         .bind(params.org_id)
+        .bind(params.parent_type)
+        .bind(params.parent_id)
         .bind(params.expires_at)
         .execute(&*self.pool)
         .await
@@ -137,7 +147,7 @@ impl MediaRepository {
         sqlx::query_as::<_, MediaUploadRow>(
             r#"
             SELECT id, file_id, bucket, object_key, original_name, content_type,
-                   declared_size, uploaded_size, status, created_by, org_id,
+                   declared_size, uploaded_size, status, created_by, org_id, parent_type, parent_id,
                    expires_at, completed_at, created_at, updated_at
             FROM media_uploads
             WHERE id = ?
@@ -179,8 +189,9 @@ impl MediaRepository {
         sqlx::query(
             r#"
             INSERT INTO media_files
-                (id, bucket, object_key, original_name, content_type, size, etag, status, created_by, org_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (id, bucket, object_key, original_name, content_type, size, etag, status, created_by, org_id,
+                 parent_type, parent_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON DUPLICATE KEY UPDATE
                 size = VALUES(size),
                 etag = VALUES(etag),
@@ -198,6 +209,8 @@ impl MediaRepository {
         .bind(params.status)
         .bind(params.created_by)
         .bind(params.org_id)
+        .bind(params.parent_type)
+        .bind(params.parent_id)
         .execute(&*self.pool)
         .await
         .map(|_| ())
@@ -207,7 +220,7 @@ impl MediaRepository {
         sqlx::query_as::<_, MediaFileRow>(
             r#"
             SELECT id, bucket, object_key, original_name, content_type,
-                   size, etag, status, created_by, org_id, created_at
+                   size, etag, status, created_by, org_id, parent_type, parent_id, created_at
             FROM media_files
             WHERE id = ? AND status != 'deleted'
             LIMIT 1
@@ -225,7 +238,7 @@ impl MediaRepository {
         sqlx::query_as::<_, MediaFileRow>(
             r#"
             SELECT id, bucket, object_key, original_name, content_type,
-                   size, etag, status, created_by, org_id, created_at
+                   size, etag, status, created_by, org_id, parent_type, parent_id, created_at
             FROM media_files
             WHERE object_key = ? AND status != 'deleted'
             LIMIT 1
@@ -247,7 +260,7 @@ impl MediaRepository {
             sqlx::query_as::<_, MediaFileRow>(
                 r#"
                 SELECT id, bucket, object_key, original_name, content_type,
-                       size, etag, status, created_by, org_id, created_at
+                       size, etag, status, created_by, org_id, parent_type, parent_id, created_at
                 FROM media_files
                 WHERE created_by = ? AND org_id = ? AND status != 'deleted'
                 ORDER BY created_at DESC
@@ -264,7 +277,7 @@ impl MediaRepository {
             sqlx::query_as::<_, MediaFileRow>(
                 r#"
                 SELECT id, bucket, object_key, original_name, content_type,
-                       size, etag, status, created_by, org_id, created_at
+                       size, etag, status, created_by, org_id, parent_type, parent_id, created_at
                 FROM media_files
                 WHERE created_by = ? AND status != 'deleted'
                 ORDER BY created_at DESC
