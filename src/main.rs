@@ -8,6 +8,7 @@ use tower_http::trace::TraceLayer;
 use media::handler::rest;
 use media::handler::MediaHandler;
 use media::manager::biz::MediaBiz;
+use media::manager::client::{BudgetAccess, OrgMembers};
 use media::manager::repository::MediaRepository;
 use media::pb::service::media::media_service_server::MediaServiceServer;
 
@@ -44,7 +45,23 @@ async fn main() -> anyhow::Result<()> {
     let biz = Arc::new(
         MediaBiz::new(repo, config)
             .await
-            .map_err(|e| anyhow::anyhow!("Failed to init media business layer: {e}"))?,
+            .map_err(|e| anyhow::anyhow!("Failed to init media business layer: {e}"))?
+            .with_org_members(match std::env::var("IDENTITY_GRPC_URL") {
+                Ok(url) if !url.trim().is_empty() => OrgMembers::connect_lazy(url.trim())?,
+                _ => {
+                    tracing::warn!("IDENTITY_GRPC_URL not set: only uploaders can read files");
+                    OrgMembers::disabled()
+                }
+            })
+            .with_budget_access(match std::env::var("BUDGET_GRPC_URL") {
+                Ok(url) if !url.trim().is_empty() => BudgetAccess::connect_lazy(url.trim())?,
+                _ => {
+                    tracing::warn!(
+                        "BUDGET_GRPC_URL not set: files attached to a budget open for their uploader only"
+                    );
+                    BudgetAccess::disabled()
+                }
+            }),
     );
 
     let grpc_handler = MediaHandler::new(biz.clone());

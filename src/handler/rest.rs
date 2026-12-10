@@ -53,6 +53,9 @@ pub struct InitUploadRequest {
     pub content_type: String,
     pub size: u64,
     pub org_id: Option<String>,
+    /// "budget" or "item": reads follow that resource's permissions (Life OS M7.5).
+    pub parent_type: Option<String>,
+    pub parent_id: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -201,6 +204,8 @@ async fn init_upload(
             content_type: body.content_type,
             size,
             org_id: body.org_id.unwrap_or_default(),
+            parent_type: body.parent_type.unwrap_or_default(),
+            parent_id: body.parent_id.unwrap_or_default(),
         },
     )?;
 
